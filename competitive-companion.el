@@ -33,6 +33,7 @@
 
 ;;;; Requirements
 
+(require 'ansi-color)
 (require 'cl-lib)
 (require 'server)
 (require 'magit-section)
@@ -503,13 +504,13 @@ The return value indicates if all test cases were successful."
                     (progn
                       (magit-insert-section (competitive-companion-actual-section)
                         (magit-insert-heading "Actual Output")
-                        (insert (format "%s\n" stdout)))
+                        (competitive-companion--insert-actual-output stdout))
                       (magit-insert-section (competitive-companion-actual-section)
                         (magit-insert-heading "Actual Output [stderr]")
-                        (insert (format "%s\n" stderr))))
+                        (competitive-companion--insert-actual-output stderr)))
                   (magit-insert-section (competitive-companion-actual-section)
                     (magit-insert-heading "Actual Output")
-                    (insert (format "%s\n" stdout))))))))
+                    (competitive-companion--insert-actual-output stdout)))))))
         (goto-char (point-min))
         (if all-success
             (if empty-stderr
@@ -519,6 +520,11 @@ The return value indicates if all test cases were successful."
           (message "Some tests failed.")
           (pop-to-buffer output-buffer))))
     all-success))
+
+(defun competitive-companion--insert-actual-output (output)
+  "Insert OUTPUT with ANSI colors and a trailing newline."
+  (let ((ansi-color-context nil))
+    (insert (ansi-color-apply (format "%s" output)) "\n")))
 
 (defun competitive-companion--open-section-file ()
   "Open the file associated with the current section."
