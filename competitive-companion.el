@@ -320,7 +320,8 @@ the contest's dedicated folder."
     (setq competitive-companion--pending-tasks nil)
     (when (timerp competitive-companion--pending-tasks-timer)
       (cancel-timer competitive-companion--pending-tasks-timer))
-    (delete-process "*competitive-companion-server*")
+    (when-let* ((server (get-process "competitive-companion-server")))
+      (delete-process server))
     (competitive-companion--kill-buffers)
     (message "Competitive Companion mode deactivated.")))
 
@@ -653,7 +654,9 @@ If a server is already running, fails silently."
   (unless (get-process "competitive-companion-server")
     (make-network-process
      :name "competitive-companion-server"
-     :buffer "*competitive-companion-server*"
+     ;; No buffer: the filter reads all input, and a buffer could be
+     ;; killed under the server, by `project-kill-buffers' for instance.
+     :buffer nil
      :host "127.0.0.1"
      :service competitive-companion-server-port
      :family 'ipv4

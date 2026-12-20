@@ -35,6 +35,9 @@
 - When a failed test case runs again to show stderr mixed with stdout and
   that run ends differently (nondeterministic programs), show the output
   of the judged run instead.
+- The server no longer has a buffer, so killing buffers, for instance
+  with ~project-kill-buffers~ in the contest folder, no longer stops it.
+  Turning ~competitive-companion-mode~ off used to fail after that.
 
 * 0.0.2
 
