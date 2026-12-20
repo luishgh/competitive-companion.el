@@ -276,6 +276,35 @@ bind these options again.  Everything is torn down afterwards."
              ,@body)
          (cc-test-stop-server ,dir)))))
 
+(defmacro cc-test-with-mode (spec &rest body)
+  "Run BODY with `competitive-companion-mode' turned on in a fresh folder.
+SPEC is (PORT DIR): DIR is bound to the contest directory, a fresh
+temporary directory that is `default-directory' when the mode is turned
+on, and PORT to the port the server listens on.  Tasks are created as
+in `cc-test-with-server'.  The mode is turned off and everything is torn
+down afterwards."
+  (declare (indent 1))
+  (let ((port (car spec)) (dir (cadr spec)))
+    `(let* ((,dir (file-name-as-directory (make-temp-file "cc-test-" t)))
+            (default-directory ,dir)
+            (competitive-companion-server-port t)
+            (competitive-companion-prompt-task-filename nil)
+            (competitive-companion-modeline-support nil)
+            (competitive-companion-task-major-mode 'fundamental-mode)
+            (competitive-companion-file-generation-hook nil)
+            (competitive-companion-last-problem-data nil)
+            (competitive-companion--contest-directory nil)
+            (competitive-companion--prompt-task-filename nil)
+            (global-mode-string global-mode-string))
+       (unwind-protect
+           (progn
+             (competitive-companion-mode 1)
+             (let ((,port (process-contact (get-process "competitive-companion-server")
+                                           :service)))
+               ,@body))
+         (ignore-errors (competitive-companion-mode -1))
+         (cc-test-stop-server ,dir)))))
+
 (defun cc-test-stop-server (dir)
   "Stop the task server and remove everything it made in DIR."
   (when-let* ((server (get-process "competitive-companion-server")))
@@ -292,8 +321,6 @@ bind these options again.  Everything is torn down afterwards."
           (when (buffer-live-p competitive-companion--output-buffer)
             (kill-buffer competitive-companion--output-buffer)))
         (kill-buffer buffer))))
-  (when-let* ((buffer (get-buffer "*competitive-companion-server*")))
-    (kill-buffer buffer))
   (delete-directory dir t))
 
 (defun cc-test-task-buffer (dir name &optional timeout)
