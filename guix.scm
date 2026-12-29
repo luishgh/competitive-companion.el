@@ -7,7 +7,7 @@
 
 (package
   (name "emacs-competitive-companion")
-  (version "0.0.2")
+  (version "0.0.3")
   (source (local-file "." "checkout"
                       #:recursive? #t
                       ;; Leave out the browser driver's dependencies and

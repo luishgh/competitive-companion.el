@@ -1,6 +1,6 @@
 #+TITLE: Changelog
 
-* Unreleased
+* 0.0.3
 
 - Detect =TLE=: programs running past ~competitive-companion-time-limit~
   are killed. New options ~competitive-companion-time-limit~,
@@ -19,6 +19,7 @@
   =input2=).
 - Accepted and timed out test cases run once, even when stderr is merged
   into the output.
+- Render ANSI colors in the outputs of failed test cases.
 - Split the package into several files.  Loading ~competitive-companion~
   still loads everything.
 - Add an ERT test suite, run by =guix build -f guix.scm=.
