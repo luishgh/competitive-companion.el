@@ -56,7 +56,7 @@ printed, which keeps batch logs useful."
        ,@body)))
 
 (cl-defun cc-test-run (&key tests program (separate-stderr nil) time-limit after quit-after
-                            contest-dir)
+                            contest-dir local-options)
   "Run PROGRAM against TESTS with `competitive-companion-run-tests'.
 
 TESTS is a list of (INPUT . EXPECTED-OUTPUT) strings, written as
@@ -66,7 +66,8 @@ passed to `cc-test-make-program'.  SEPARATE-STDERR is bound as
 time limit in milliseconds, as stored by `competitive-companion--process-data'.
 AFTER, if non-nil, is called with no arguments in the output buffer
 once the run is over.  When QUIT-AFTER is non-nil, simulate
-\\[keyboard-quit] after that many seconds.
+\\[keyboard-quit] after that many seconds.  LOCAL-OPTIONS is an alist of
+options and their buffer-local values in the task buffer.
 
 Everything is set up in a temporary directory and torn down afterwards,
 unless CONTEST-DIR names the directory to use; that one is kept.
@@ -93,6 +94,8 @@ output buffer's text), :messages (strings passed to `message') and
             (setq-local competitive-companion--current-task-name "A. Test")
             (setq-local competitive-companion--original-test-count (length tests))
             (setq-local competitive-companion--current-time-limit time-limit)
+            (pcase-dolist (`(,option . ,value) local-options)
+              (set (make-local-variable option) value))
             (cc-test-capturing-messages captured
               (setq result (competitive-companion-run-tests command nil))
               (setq messages captured))

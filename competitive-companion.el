@@ -437,6 +437,17 @@ If it is alive but not visible, display it and select its window."
                   (generate-new-buffer "*competitive-companion-output*"))
       (competitive-companion-run-tests program competitive-companion--output-buffer))))
 
+(defconst competitive-companion--run-options
+  '(competitive-companion-time-limit
+    competitive-companion-minimum-time-limit
+    competitive-companion-slow-test-delay
+    competitive-companion-output-limit
+    competitive-companion-separate-stderr
+    competitive-companion-collapse-test-cases)
+  "Options that decide how test cases run and how their results are shown.
+Their buffer-local values, set by directory local variables for
+instance, are copied from the task buffer to its output buffer.")
+
 (defun competitive-companion-run-tests (&optional command output-buffer)
   "Run all test cases for current task using `COMMAND'.
 Reports success if all tests pass,
@@ -494,6 +505,11 @@ The return value indicates if all test cases were successful."
                  (substring task-hashname 0 1)))
          (original-test-count competitive-companion--original-test-count)
          (time-limit competitive-companion--current-time-limit)
+         ;; Only local values: global ones may change before a revert.
+         (local-options
+          (cl-loop for option in competitive-companion--run-options
+                   when (local-variable-p option)
+                   collect (cons option (symbol-value option))))
          (test-results
           ;; Tasks received meanwhile wait for the run to end.
           (unwind-protect
@@ -537,6 +553,8 @@ The return value indicates if all test cases were successful."
         (setq-local competitive-companion--current-command command)
         (setq-local competitive-companion--current-task-name task)
         (setq-local competitive-companion--current-time-limit time-limit)
+        (pcase-dolist (`(,option . ,value) local-options)
+          (set (make-local-variable option) value))
         (unless competitive-companion--original-test-count
           (setq-local competitive-companion--test-count original-test-count)
           (setq-local competitive-companion--original-test-count competitive-companion--test-count))

@@ -171,6 +171,39 @@
                          (list before competitive-companion--current-time-limit))))))
     (should (equal (plist-get run :after) '(2000 2000)))))
 
+;;;; Options local to the task buffer, as directory local variables are
+
+(ert-deftest cc-test-run-tests/revert-keeps-local-limits ()
+  "Reverting the output buffer uses the task buffer's local limits."
+  (let* ((competitive-companion-time-limit 5)
+         (run (cc-test-run :tests '(("1\n" . "1\n")) :program 'hang
+                           :local-options '((competitive-companion-time-limit . 0.3))
+                           :after (lambda ()
+                                    ;; Twice: the options must survive each revert.
+                                    (revert-buffer)
+                                    (revert-buffer)
+                                    (buffer-string)))))
+    (should (string-match-p "(killed after 0\\.[3-9]s)" (plist-get run :output)))
+    (should (string-match-p "(killed after 0\\.[3-9]s)" (plist-get run :after)))))
+
+(ert-deftest cc-test-run-tests/local-display-options ()
+  "The output buffer is displayed with the task buffer's local options."
+  (let ((run (cc-test-run :tests '(("" . "nope\n")) :program 'stderr
+                          :local-options '((competitive-companion-separate-stderr . t))
+                          :after (lambda () (revert-buffer) (buffer-string)))))
+    (should (string-search "Actual Output [stderr]\nerr\n" (plist-get run :output)))
+    (should (string-search "Actual Output [stderr]\nerr\n" (plist-get run :after)))))
+
+(ert-deftest cc-test-run-tests/global-options-are-not-copied ()
+  "A global option changed after a run is used when reverting."
+  (let ((run (cc-test-run :tests '(("" . "nope\n")) :program 'stderr
+                          :after (lambda ()
+                                   (let ((competitive-companion-separate-stderr t))
+                                     (revert-buffer)
+                                     (buffer-string))))))
+    (should-not (string-search "[stderr]" (plist-get run :output)))
+    (should (string-search "Actual Output [stderr]" (plist-get run :after)))))
+
 ;;;; Running a single program: `competitive-companion--execute'
 
 (ert-deftest cc-test-execute/normal-exit ()
