@@ -6,3 +6,7 @@
 # Browser integration tests: npm dependencies, browser and extension downloads
 /test/integration/node_modules/
 /test/integration/.cache/
+
+# Coding agents: local state
+/.agent-shell/
+/.claude/
