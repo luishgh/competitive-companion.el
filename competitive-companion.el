@@ -247,6 +247,18 @@ If nil, use the judge's time limit, or 2 seconds when it is unknown."
                  (number :tag "Seconds"))
   :group 'competitive-companion)
 
+(defcustom competitive-companion-output-limit 8
+  "Megabytes a program may print on a single test case before being killed.
+Both stdout and stderr count.  The killed test case gets an OLE (output
+limit exceeded) verdict.
+
+This keeps a program that prints in an infinite loop from using up all
+memory before `competitive-companion-time-limit' is over.  If nil, there
+is no limit."
+  :type '(choice (const :tag "No limit" nil)
+                 (number :tag "Megabytes"))
+  :group 'competitive-companion)
+
 (defun competitive-companion-default-task-filename-generator (problem-data)
   "Default task filename generator.
 `PROBLEM-DATA' should be an alist representing a return from
@@ -582,10 +594,19 @@ The return value indicates if all test cases were successful."
           (pop-to-buffer output-buffer))))
     all-success))
 
+(defconst competitive-companion--shown-output-length 100000
+  "Most characters of a program's output shown in the output buffer.")
+
 (defun competitive-companion--insert-actual-output (output)
-  "Insert OUTPUT with ANSI colors and a trailing newline."
-  (let ((ansi-color-context nil))
-    (insert (ansi-color-apply (format "%s" output)) "\n")))
+  "Insert OUTPUT with ANSI colors and a trailing newline.
+Only its first `competitive-companion--shown-output-length' characters
+are inserted, because Emacs is slow to display huge outputs."
+  (let ((ansi-color-context nil)
+        (limit competitive-companion--shown-output-length))
+    (insert (ansi-color-apply (substring output 0 (min limit (length output)))) "\n")
+    (when (> (length output) limit)
+      (insert (format "[truncated: showing the first %d of %d characters]\n"
+                      limit (length output))))))
 
 (defun competitive-companion--open-section-file ()
   "Open the file associated with the current section."
@@ -633,7 +654,7 @@ The return value indicates if all test cases were successful."
 
 (cl-defstruct competitive-companion-test-result
   index
-  verdict ;; one of: 'ac 'wa 'tle 'mle 'rte
+  verdict ;; one of: 'ac 'wa 'tle 'mle 'ole 'rte
   time-ms
   memory-kb
   aborted ;; non-nil if the user quit while the program ran
@@ -921,10 +942,12 @@ INDEX is the test case number, used to report a slow test case after
 WARN-AFTER seconds.  The program is killed after HARD-LIMIT seconds;
 if HARD-LIMIT is nil, it runs until it exits or the user quits.  If
 MERGE-STDERR is non-nil, stderr is mixed into stdout, keeping the order
-in which the program wrote them.
+in which the program wrote them.  The program is also killed when it
+prints more than `competitive-companion-output-limit'.
 
 Return a plist with:
-  :status   `exit', `signal', `timeout' or `aborted' (the user quit)
+  :status   `exit', `signal', `timeout', `output-limit' or `aborted'
+            (the user quit)
   :code     the exit status or signal number, if the program ended itself
   :stdout   the program's stdout (with stderr, if MERGE-STDERR)
   :stderr   the program's stderr, or nil if MERGE-STDERR
@@ -933,8 +956,24 @@ Return a plist with:
         (stderr-buffer (unless merge-stderr
                          (generate-new-buffer " *competitive-companion-stderr*")))
         (start (float-time))
-        (timeout (make-symbol "timeout"))
-        stderr-process process status elapsed timers)
+        (stop (make-symbol "stop"))
+        (max-output (and competitive-companion-output-limit
+                         (* 1000000 competitive-companion-output-limit)))
+        (output-length 0)
+        (waiting nil)
+        collect stderr-process process status elapsed timers)
+    ;; Collect output in the process's buffer, up to the output limit.
+    ;; Output may still arrive after the wait below is over; the limit
+    ;; holds then too, but there is no catch to throw to.
+    (setq collect
+          (lambda (process string)
+            (unless (and max-output (> output-length max-output))
+              (setq output-length (+ output-length (length string)))
+              (with-current-buffer (process-buffer process)
+                (goto-char (point-max))
+                (insert string)))
+            (when (and waiting max-output (> output-length max-output))
+              (throw stop 'output-limit))))
     (unwind-protect
         (progn
           (when stderr-buffer
@@ -943,6 +982,7 @@ Return a plist with:
                                      :buffer stderr-buffer
                                      :coding 'utf-8-unix
                                      :noquery t
+                                     :filter collect
                                      :sentinel #'ignore)))
           (setq process
                 (make-process :name "competitive-companion-run"
@@ -952,15 +992,16 @@ Return a plist with:
                               :coding 'utf-8-unix
                               :connection-type 'pipe
                               :noquery t
+                              :filter collect
                               :sentinel #'ignore))
           ;; Writing the input blocks while the pipe is full, so the
           ;; deadline and the slow test report are timers: they also run
-          ;; while Emacs waits to write.  The deadline leaves the write
-          ;; with a throw, like C-g does, and the program is
-          ;; killed afterwards: killing it during the write would make the
+          ;; while Emacs waits to write.  The deadline and the output
+          ;; limit leave the write with a throw, like C-g does, and the
+          ;; program is killed afterwards: killing it during the write would make the
           ;; write fail with SIGPIPE, which ends Emacs in batch mode.
           (when hard-limit
-            (push (run-at-time hard-limit nil (lambda () (throw timeout 'timeout)))
+            (push (run-at-time hard-limit nil (lambda () (throw stop 'timeout)))
                   timers))
           (when warn-after
             (push (run-at-time warn-after 1
@@ -972,7 +1013,8 @@ Return a plist with:
                   timers))
           (condition-case nil
               (setq status
-                    (catch timeout
+                    (catch stop
+                      (setq waiting t)
                       ;; Programs that exit without reading all of their
                       ;; input close the pipe early; that is not an error.
                       (ignore-error error
@@ -984,7 +1026,8 @@ Return a plist with:
                         (accept-process-output process 0.05))
                       nil))
             (quit (setq status 'aborted)))
-          ;; No timer may throw once the catch above is gone.
+          ;; Nothing may throw once the catch above is gone.
+          (setq waiting nil)
           (mapc #'cancel-timer timers)
           (setq elapsed (- (float-time) start))
           (when (and status (process-live-p process))
@@ -1034,6 +1077,7 @@ are passed to `competitive-companion--execute'."
          (stderr (plist-get run :stderr))
          (verdict (pcase (plist-get run :status)
                     ((or 'timeout 'aborted) 'tle)
+                    ('output-limit 'ole)
                     ('exit (cond ((/= (plist-get run :code) 0) 'rte)
                                  ((string= stdout expected-output) 'ac)
                                  (t 'wa)))
@@ -1044,8 +1088,8 @@ are passed to `competitive-companion--execute'."
          (shown-output
           (cond
            ((or competitive-companion-separate-stderr (eq verdict 'ac)) stdout)
-           ;; Running a timed out program again would mean waiting for it twice.
-           ((eq verdict 'tle) (funcall judged-output))
+           ;; Running a killed program again would mean waiting for it twice.
+           ((memq verdict '(tle ole)) (funcall judged-output))
            ;; Run again with stderr mixed into stdout, keeping their order.
            (t
             (let ((merged (competitive-companion--execute command input-file
@@ -1080,7 +1124,7 @@ are passed to `competitive-companion--execute'."
     (propertize (cond
                  ((competitive-companion-test-result-aborted test-result)
                   (format "(aborted after %.1fs)" seconds))
-                 ((eq (competitive-companion-test-result-verdict test-result) 'tle)
+                 ((memq (competitive-companion-test-result-verdict test-result) '(tle ole))
                   (format "(killed after %.1fs)" seconds))
                  (t (format "(%.2fs)" seconds)))
                 'font-lock-face 'shadow)))
@@ -1091,6 +1135,7 @@ Returns a string propertized with a semantic font-locking."
   (pcase verdict
     ('wa (propertize " WA " 'font-lock-face 'competitive-companion-verdict-wa))
     ('tle (propertize " TLE " 'font-lock-face 'competitive-companion-verdict-tle))
+    ('ole (propertize " OLE " 'font-lock-face 'competitive-companion-verdict-ole))
     ('rte (propertize " RTE " 'font-lock-face 'competitive-companion-verdict-rte))
     ('ac (propertize " AC " 'font-lock-face 'competitive-companion-verdict-ac))
     (_ (error "Competitive Companion: not recognized verdict: %s" verdict))))
@@ -1105,6 +1150,11 @@ Returns a string propertized with a semantic font-locking."
 (defface competitive-companion-verdict-tle
   '((t :inherit warning))
   "Face for the TLE text in output buffer."
+  :group 'competitive-companion)
+
+(defface competitive-companion-verdict-ole
+  '((t :inherit warning))
+  "Face for the OLE text in output buffer."
   :group 'competitive-companion)
 
 (defface competitive-companion-verdict-rte

@@ -253,6 +253,52 @@ safety net that makes a regression fail instead of hang."
     (cc-test-execute program "1\n")
     (should-not (cc-test-leftovers))))
 
+;;;; Output limit
+
+(ert-deftest cc-test-execute/output-limit ()
+  "A program printing forever is killed once it printed too much."
+  (dolist (program '(flood flood-stderr))
+    (dolist (merge '(nil t))
+      (let* ((competitive-companion-output-limit 0.5)
+             (run (cc-test-execute program "" :hard-limit 5 :merge-stderr merge)))
+        (should (eq (plist-get run :status) 'output-limit))
+        (should (< (plist-get run :elapsed) 4))
+        ;; The last read may go past the limit, but not by much.
+        (should (<= 500000
+                    (+ (length (plist-get run :stdout)) (length (plist-get run :stderr)))
+                    2000000))
+        (should-not (cc-test-leftovers))))))
+
+(ert-deftest cc-test-execute/output-limit-while-writing-input ()
+  "The output limit holds while the input is still being written.
+The quit is only a safety net, as in the hard limit's test."
+  (let* ((competitive-companion-output-limit 0.5)
+         (run (cc-test-execute 'flood (make-string 2000000 ?x) :quit-after 5)))
+    (should (eq (plist-get run :status) 'output-limit))
+    (should-not (cc-test-leftovers))))
+
+(ert-deftest cc-test-execute/no-output-limit ()
+  (let ((competitive-companion-output-limit nil))
+    (should (= (length (plist-get (cc-test-execute 'bigout "") :stdout)) 2000000))))
+
+(ert-deftest cc-test-run-tests/output-limit-is-ole ()
+  "Too much output gets an OLE verdict; only its beginning is shown."
+  (let* ((competitive-companion-output-limit 0.5)
+         (run (cc-test-run :tests '(("1\n" . "1\n")) :program 'flood))
+         (output (plist-get run :output)))
+    (should (null (plist-get run :result)))
+    (should (string-match-p "^Test 1 +OLE +(killed after [0-9.]+s)$" output))
+    (should (string-search "Actual Output\n12345\n12345\n" output))
+    (should (string-match-p "^\\[truncated: showing the first [0-9]+ of [0-9]+ characters\\]$" output))
+    (should (< (length output) 200000))))
+
+(ert-deftest cc-test-run-tests/large-wrong-output-is-truncated ()
+  "A long output within the limit is judged whole, but not shown whole."
+  (let ((output (plist-get (cc-test-run :tests '(("" . "nope\n")) :program 'bigout) :output)))
+    (should (string-match-p "^Test 1 +WA" output))
+    (should (string-search "[truncated: " output))
+    (should (< (length output) 200000))))
+
 ;;;; Verdicts from `competitive-companion--execute' results
 
 (ert-deftest cc-test-run-tests/timeout-is-tle ()

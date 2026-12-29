@@ -21,7 +21,9 @@
     (exit3  . "exit 3")
     (stderr . "echo out; echo err >&2")
     (noread . "echo x")
-    (bigout . "yes | head -c 2000000"))
+    (bigout . "yes | head -c 2000000")
+    (flood  . "exec yes 12345")
+    (flood-stderr . "exec yes 12345 >&2"))
   "Named bodies for test programs, see `cc-test-make-program'.")
 
 (defun cc-test-make-program (directory body &optional name)

@@ -11,7 +11,7 @@ Simple Emacs integration with [[https://github.com/jmerle/competitive-companion]
 - Run program against all test cases, see wrong answers in pop-up (help) buffer.
 - Add/remove/edit test cases easily.
 - Support to multiple programming languages.
-- Detect basic verdicts (AC, WA, RTE, TLE), with running times
+- Detect basic verdicts (AC, WA, RTE, TLE, OLE), with running times
 - Native =evil-mode= support!
 
 ** Planned features
