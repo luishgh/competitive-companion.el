@@ -19,6 +19,8 @@
   =input2=).
 - Accepted and timed out test cases run once, even when stderr is merged
   into the output.
+- Split the package into several files.  Loading ~competitive-companion~
+  still loads everything.
 - Add an ERT test suite, run by =guix build -f guix.scm=.
 - Add integration tests with a real browser, the Competitive Companion
   extension, live Codeforces and AtCoder problems and compiled C++

@@ -1,12 +1,15 @@
 EMACS ?= emacs
 NPM ?= npm
 
+# Every test/*-tests.el, except the integration tests.
+TESTS = $(filter-out %-integration-tests,$(patsubst test/%.el,%,$(wildcard test/*-tests.el)))
+
 .PHONY: check test integration
 
 # Guix's emacs-build-system runs `make check' in its check phase.
 check:
 	$(EMACS) -Q --batch -L . -L test \
-	  -l competitive-companion-tests \
+	  $(addprefix -l ,$(TESTS)) \
 	  -f ert-run-tests-batch-and-exit
 
 test: check

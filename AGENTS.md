@@ -4,8 +4,14 @@ Notes for coding agents working on `competitive-companion.el`.
 
 ## Layout
 
-- `competitive-companion.el`: the whole package (single file).
-- `test/competitive-companion-tests.el`: ERT suite.
+- `competitive-companion.el`: the global minor mode; loads the files below.
+- `competitive-companion-task.el`: task data, the queue of received tasks, task files and their test cases.
+- `competitive-companion-server.el`: the HTTP server; queues what it receives as tasks.
+- `competitive-companion-runner.el`: runs programs within the limits and decides verdicts. Depends on no other file.
+- `competitive-companion-output.el`: `competitive-companion-run-tests` and the output buffer.
+- `test/competitive-companion*-tests.el`: ERT suite, one file per file above. `make check` loads every `test/*-tests.el` but the integration tests.
+
+  Files require each other in one direction only: the mode requires all, `server` and `output` require `task`, and `output` requires `runner`.
 - `test/competitive-companion-test-helpers.el`: fixtures (`cc-test-run`, `cc-test-make-program`, `cc-test-capturing-messages`).
 - `doc/competitive-companion.org`: the user manual. Edit only this file; `doc/competitive-companion.texi` is regenerated from it.
 - `README.org`: overview, installation, and the "Development" section for contributors.
@@ -59,7 +65,7 @@ guix shell -m integration-manifest.scm -- make integration
 - Batch Emacs does not ignore SIGPIPE: a test that makes Emacs write to a
   dead program's stdin kills the whole run.
 - Keep the suite fast (a few seconds). Timing-based tests use small limits; if one is flaky, widen its bounds instead of adding retries.
-- Both files use the shorthand `cc-` for `competitive-companion-` (see their `Local Variables`).
+- All test files use the shorthand `cc-` for `competitive-companion-` (see their `Local Variables`).
 
 ## Conventions
 
