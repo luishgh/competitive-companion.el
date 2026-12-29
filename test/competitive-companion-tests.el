@@ -438,6 +438,22 @@ next one, so the merged run times out."
       (should (equal (cc-test-file-string log)
                      (mapconcat (lambda (i) (format "%d\n" i)) (number-sequence 1 11) ""))))))
 
+(ert-deftest cc-test-run-test-cases/results-in-order ()
+  "Results come in the order of the test cases, not in alphabetical order."
+  (cc-test-with-temp-dir dir
+    (dolist (index '(10 2 1))
+      (write-region "x\n" nil (expand-file-name (format "input%d.txt" index) dir))
+      (write-region "x\n" nil (expand-file-name (format "output%d.txt" index) dir)))
+    (should (equal (mapcar #'competitive-companion-test-result-index
+                           (competitive-companion--run-test-cases
+                            (cc-test-make-program dir 'cat) dir))
+                   '(1 2 10)))))
+
+(ert-deftest cc-test-time-limit/documentation-shows-quit-key ()
+  (should (string-search "C-g" (substitute-command-keys
+                                (documentation-property 'competitive-companion-time-limit
+                                                        'variable-documentation t)))))
+
 ;;;; The task server
 
 (ert-deftest cc-test-server/request-in-one-piece ()

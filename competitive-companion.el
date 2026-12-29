@@ -220,7 +220,7 @@ Set this to a function that always returns nil if you don't want any guessing."
   "How long a program may run on a single test case before being killed.
 
 The killed test case gets a TLE verdict.  The value can be:
-- nil: never kill the program (abort it with \[keyboard-quit]);
+- nil: never kill the program (abort it with \\[keyboard-quit]);
 - a number: a fixed limit in seconds;
 - (factor . F): F times the judge's time limit, but never less than
   `competitive-companion-minimum-time-limit'.
@@ -517,14 +517,11 @@ The return value indicates if all test cases were successful."
                 (competitive-companion--run-test-cases command task-directory time-limit))
             (competitive-companion--schedule-pending-tasks 0)))
          (failed-test-results
-          (seq-sort
-           (lambda (result-a result-b)
-             (< (competitive-companion-test-result-index result-a) (competitive-companion-test-result-index result-b)))
-           (seq-filter
-            (lambda (test-result)
-              (not (equal (competitive-companion-test-result-verdict test-result)
-                          'ac)))
-            test-results)))
+          (seq-filter
+           (lambda (test-result)
+             (not (equal (competitive-companion-test-result-verdict test-result)
+                         'ac)))
+           test-results))
          (aborted-result (seq-find #'competitive-companion-test-result-aborted test-results))
          (all-success (and (null failed-test-results) (null aborted-result)))
          (empty-stderr t))
@@ -928,8 +925,7 @@ It decides how long each test case may run, see
 If the user quits while a test case runs, that test case is aborted
 and the remaining ones are skipped.
 
-Returns a list of `cc-test-result'.
-The order of results is not guaranteed."
+Return a list of `competitive-companion-test-result', in that order."
   (let* ((default-directory task-directory)
          (indexes (sort (mapcar (lambda (file)
                                   (string-to-number (substring (file-name-nondirectory file) 5)))
@@ -950,7 +946,7 @@ The order of results is not guaranteed."
                (push result test-results)
                (when (competitive-companion-test-result-aborted result)
                  (cl-return))))
-    test-results))
+    (nreverse test-results)))
 
 (cl-defun competitive-companion--execute (command input-file
                                                   &key index hard-limit warn-after merge-stderr)
